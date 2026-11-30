@@ -131,10 +131,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [serviceCode, officeCode]
+              required: [serviceCode]
               properties:
                 serviceCode: { type: string }
-                officeCode: { type: string }
+                location:
+                  type: string
+                  maxLength: 240
+                  description: Required for land-title and location-permit applications.
                 details: { type: object }
       responses:
         "201": { description: Draft created }
@@ -233,11 +236,27 @@ paths:
         "409": { description: Request is no longer available }
   /v1/agent/requests/{requestId}/forward:
     post:
-      summary: Forward the claimed request to its selected responsible office
+      summary: Route a claimed request to one or more responsible offices
+      description: Sequential routes activate stages in officeCodes order; parallel routes activate all selected offices together.
       parameters:
         - $ref: "#/components/parameters/requestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [officeCodes]
+              properties:
+                officeCodes:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: string }
+                routingMode: { type: string, enum: [parallel, sequential], default: parallel }
       responses:
         "200": { description: Request forwarded }
+        "400": { $ref: "#/components/responses/BadRequest" }
   /v1/office/requests:
     get:
       summary: List requests routed to this office code

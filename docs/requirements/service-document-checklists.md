@@ -1,6 +1,6 @@
 # Service Document Checklists (Starter Guidance)
 
-The portal provides a reusable applicant profile, one office-selected request, and a per-service upload checklist. **These lists are not legal advice or a statement of current official requirements.** Document rules can vary by application type, council, region, late registration, first application, replacement, and the receiving office. An authorized office must confirm each checklist before real applicants rely on it.
+The portal provides a reusable applicant profile, a per-service upload checklist, and an application workflow in which a human agent chooses the responsible office or offices after submission. Citizens do not choose the destination office. **These lists are not legal advice or a statement of current official requirements.** Document rules can vary by application type, council, region, late registration, first application, replacement, and the receiving office. An authorized office must confirm each checklist before real applicants rely on it.
 
 The project is set in Cameroon. A live web lookup during implementation did not return verifiable official checklists for all four services. The Ministry of Housing and Urban Development site was reachable, but the reviewed pages did not establish the requested permit checklist; the DGSN page path attempted was unavailable, and MINCAF/MINJUSTICE could not be reached. The source definitions therefore remain explicitly marked as office-confirmation guidance in `services/api-gateway/src/services.js`.
 
@@ -15,10 +15,10 @@ The project is set in Cameroon. A live web lookup during implementation did not 
 
 - Capture the applicant profile once and prefill future forms.
 - Ask for only the checklist relevant to the selected service.
-- Let applicants select a responsible office/site before creating the draft.
+- Let the applicant submit to the human-agent queue; the agent selects eligible office/site assignments after intake.
 - Accept PDF, JPEG, and PNG, up to 12 MB per upload.
 - Keep optional and conditional documents separate from mandatory checklist items.
-- Let the office request more information rather than rejecting a request solely because the starter checklist is incomplete.
+- Clearly mark unapproved starter checklists as provisional. Submission validation follows the configured checklist, and an office may request additional information during review.
 - Require agent/office review before treating any uploaded document or profile detail as verified.
 - Do not add OCR, facial matching, or AI decisions without an approved privacy/legal basis and human review.
 

@@ -85,7 +85,8 @@ export function canAccessDocument(principal, document) {
     return principal.id === document.assigned_agent
       || (document.assigned_agent === null && document.request_status === "submitted");
   }
-  return principal.role === "office" && principal.office_code === document.target_office;
+  return principal.role === "office"
+    && (principal.office_code === document.target_office || (document.office_codes || []).includes(principal.office_code));
 }
 
 export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
@@ -194,6 +195,24 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
     );
     const grouped = new Map(rows.map((row) => [row.id, []]));
     for (const update of result.rows) grouped.get(update.request_id)?.push(update);
+    return grouped;
+  }
+
+  async function officeTasksByRequest(rows) {
+    if (!rows.length) return new Map();
+    const placeholders = rows.map((_row, index) => `$${index + 1}`).join(", ");
+    const result = await pool.query(
+      `SELECT request_id, route_version, office_code, stage, status, eta
+       FROM request_office_tasks WHERE request_id IN (${placeholders}) ORDER BY stage, created_at`,
+      rows.map((row) => row.id)
+    );
+    const versions = new Map(rows.map((row) => [row.id, row.route_version || 0]));
+    const grouped = new Map(rows.map((row) => [row.id, []]));
+    for (const task of result.rows) {
+      if (task.route_version === versions.get(task.request_id)) {
+        grouped.get(task.request_id)?.push(task);
+      }
+    }
     return grouped;
   }
 
@@ -337,20 +356,18 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
     const body = request.body || {};
     const service = getService(body.serviceCode);
     if (!service) throw httpError(400, "INVALID_SERVICE", "Choose a service from the service catalogue.");
-    const officeCode = body.officeCode || service.office;
-    const officeResult = await pool.query(
-      "SELECT code, name, region, municipality FROM offices WHERE code = $1 AND service_code = $2 AND active = true",
-      [officeCode, service.code]
-    );
-    if (!officeResult.rows[0]) throw httpError(400, "INVALID_OFFICE", "Choose an active office that provides this service.");
-    const office = officeResult.rows[0];
-    const location = `${office.municipality}, ${office.region}`;
     const details = body.details && typeof body.details === "object" && !Array.isArray(body.details) ? body.details : {};
+    const location = typeof body.location === "string" && body.location.trim()
+      ? requireValue(body.location, "Location", 240)
+      : "Not specified";
+    if (["land_title", "location_permit"].includes(service.code) && location === "Not specified") {
+      throw httpError(400, "LOCATION_REQUIRED", "Provide the property or site location for this service.");
+    }
     const result = await pool.query(
-      `INSERT INTO service_requests (id, citizen_id, service_code, target_office, location, details)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO service_requests (id, citizen_id, service_code, location, details)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [randomUUID(), request.principal.id, service.code, office.code, location, JSON.stringify(details)]
+      [randomUUID(), request.principal.id, service.code, location, JSON.stringify(details)]
     );
     await audit(request, "request.create", "service_request", result.rows[0].id);
     reply.code(201).send({ request: { ...result.rows[0], documents: [] } });
@@ -577,16 +594,18 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
        ORDER BY r.created_at`,
       [request.principal.id]
     );
-    const [documents, updates] = await Promise.all([
+    const [documents, updates, officeTasks] = await Promise.all([
       documentsByRequest(result.rows),
-      updatesByRequest(result.rows, "agent")
+      updatesByRequest(result.rows, "agent"),
+      officeTasksByRequest(result.rows)
     ]);
     const requests = result.rows.map((row) => ({
       ...row,
       latest_citizen_response: [...(updates.get(row.id) || [])]
         .reverse()
         .find((update) => update.status === "citizen_response")?.message || null,
-      documents: documents.get(row.id) || []
+      documents: documents.get(row.id) || [],
+      office_tasks: officeTasks.get(row.id) || []
     }));
     return { requests };
   });
@@ -607,38 +626,92 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
     authorize(request, ["agent", "admin"]);
     const row = await assertAgentOwns(request, request.params.id);
     if (row.status !== "claimed") throw httpError(409, "INVALID_REQUEST_STATE", "Only a claimed request can be forwarded.");
-    const service = getService(row.service_code);
-    const office = request.body?.officeCode || row.target_office || service.office;
+    const officeCodes = request.body?.officeCodes;
+    if (!Array.isArray(officeCodes) || officeCodes.length < 1 || officeCodes.length > 10) {
+      throw httpError(400, "INVALID_ROUTE", "Select between one and ten responsible offices.");
+    }
+    if (officeCodes.some((code) => typeof code !== "string" || !code.trim() || code.length > 80)
+      || new Set(officeCodes).size !== officeCodes.length) {
+      throw httpError(400, "INVALID_ROUTE", "Each selected office must be unique.");
+    }
+    const routingMode = request.body?.routingMode || "parallel";
+    if (!["parallel", "sequential"].includes(routingMode)) {
+      throw httpError(400, "INVALID_ROUTE_MODE", "Choose parallel or sequential office review.");
+    }
+    const placeholders = officeCodes.map((_code, index) => `$${index + 2}`).join(", ");
     const officeResult = await pool.query(
-      "SELECT code FROM offices WHERE code = $1 AND service_code = $2 AND active = true",
-      [office, service.code]
+      `SELECT code FROM offices WHERE service_code = $1 AND active = true AND code IN (${placeholders})`,
+      [row.service_code, ...officeCodes]
     );
-    if (!officeResult.rows[0]) throw httpError(400, "INVALID_OFFICE", "This request can only be forwarded to an active office responsible for this service.");
-    const result = await pool.query(
-      `UPDATE service_requests SET status = 'forwarded', target_office = $1, updated_at = now()
-       WHERE id = $2 RETURNING *`,
-      [office, row.id]
-    );
-    await pool.query(
-      `INSERT INTO request_updates (id, request_id, actor_id, audience, status, message)
-       VALUES ($1, $2, $3, 'internal', 'forwarded', $4)`,
-      [randomUUID(), row.id, request.principal.id, `Forwarded to ${office}.`]
-    );
+    if (officeResult.rows.length !== officeCodes.length) {
+      throw httpError(400, "INVALID_OFFICE", "Choose active offices responsible for this service.");
+    }
+    const client = await pool.connect();
+    let updatedRequest;
+    try {
+      await client.query("BEGIN");
+      const currentRequest = await client.query(
+        "SELECT * FROM service_requests WHERE id = $1 FOR UPDATE",
+        [row.id]
+      );
+      if (!currentRequest.rows[0] || currentRequest.rows[0].assigned_agent !== request.principal.id) {
+        throw httpError(403, "FORBIDDEN", "This request is not assigned to you.");
+      }
+      if (currentRequest.rows[0].status !== "claimed") {
+        throw httpError(409, "INVALID_REQUEST_STATE", "Only a claimed request can be forwarded.");
+      }
+      const routeVersion = Number(currentRequest.rows[0].route_version || 0) + 1;
+      for (let index = 0; index < officeCodes.length; index += 1) {
+        await client.query(
+          `INSERT INTO request_office_tasks (id, request_id, route_version, office_code, stage, status)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            randomUUID(),
+            row.id,
+            routeVersion,
+            officeCodes[index],
+            routingMode === "sequential" ? index + 1 : 1,
+            index === 0 ? "forwarded" : routingMode === "parallel" ? "forwarded" : "queued"
+          ]
+        );
+      }
+      const result = await client.query(
+        `UPDATE service_requests SET status = 'forwarded', target_office = $1, route_version = $2, updated_at = now()
+         WHERE id = $3 RETURNING *`,
+        [officeCodes[0], routeVersion, row.id]
+      );
+      updatedRequest = result.rows[0];
+      await client.query(
+        `INSERT INTO request_updates (id, request_id, actor_id, audience, status, message)
+         VALUES ($1, $2, $3, 'internal', 'forwarded', $4)`,
+        [randomUUID(), row.id, request.principal.id, `Forwarded ${routingMode} to: ${officeCodes.join(", ")}.`]
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
     await audit(request, "request.forward", "service_request", row.id);
-    reply.send({ request: result.rows[0] });
+    reply.send({ request: updatedRequest });
   });
 
   app.get("/v1/office/requests", async (request) => {
     authorize(request, ["office", "admin"]);
     const result = await pool.query(
-      `SELECT r.*, u.full_name AS citizen_name, u.date_of_birth AS citizen_date_of_birth,
+      `SELECT r.*, t.office_code, t.stage AS office_stage, t.status AS office_task_status,
+          t.eta AS office_task_eta, u.full_name AS citizen_name, u.date_of_birth AS citizen_date_of_birth,
           u.place_of_birth AS citizen_place_of_birth, u.gender AS citizen_gender,
           u.nationality AS citizen_nationality, u.mother_name AS citizen_mother_name,
           u.father_name AS citizen_father_name, u.region AS citizen_region,
           u.phone AS citizen_phone, u.email AS citizen_email
-       FROM service_requests r JOIN users u ON u.id = r.citizen_id
-       WHERE r.target_office = $1 AND r.status IN ('forwarded', 'in_progress', 'requires_information')
-       ORDER BY r.created_at`,
+       FROM request_office_tasks t
+       JOIN service_requests r ON r.id = t.request_id AND r.route_version = t.route_version
+       JOIN users u ON u.id = r.citizen_id
+       WHERE ($1::text = '' OR t.office_code = $1)
+         AND t.status IN ('forwarded', 'in_progress', 'requires_information')
+       ORDER BY r.created_at, t.stage`,
       [request.principal.role === "admin" ? (request.query.officeCode || "") : request.principal.office_code]
     );
     const documents = await documentsByRequest(result.rows);
@@ -648,11 +721,18 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
   app.post("/v1/office/requests/:id/update", async (request, reply) => {
     authorize(request, ["office", "admin"]);
     const row = await getRequest(request.params.id);
-    if (request.principal.role !== "admin" && row.target_office !== request.principal.office_code) {
+    const officeCode = request.principal.role === "office" ? request.principal.office_code : request.body?.officeCode;
+    if (!officeCode) throw httpError(400, "OFFICE_REQUIRED", "Choose the office for this update.");
+    const taskResult = await pool.query(
+      `SELECT t.*, o.name AS office_name FROM request_office_tasks t
+       JOIN offices o ON o.code = t.office_code
+       WHERE t.request_id = $1 AND t.route_version = $2 AND t.office_code = $3
+         AND t.status IN ('forwarded', 'in_progress', 'requires_information')`,
+      [row.id, row.route_version, officeCode]
+    );
+    const task = taskResult.rows[0];
+    if (!task) {
       throw httpError(404, "NOT_FOUND", "Request was not found.");
-    }
-    if (!["forwarded", "in_progress", "requires_information"].includes(row.status)) {
-      throw httpError(409, "INVALID_REQUEST_STATE", "This request is not open for an office update.");
     }
     const status = request.body?.status;
     if (!["in_progress", "requires_information", "approved", "rejected"].includes(status)) {
@@ -661,17 +741,83 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
     const message = requireValue(request.body?.message, "Office message", 1000);
     const eta = request.body?.eta || null;
     if (eta && !validDate(eta)) throw httpError(400, "INVALID_DATE", "ETA must use YYYY-MM-DD.");
-    const result = await pool.query(
-      `UPDATE service_requests SET status = $1, internal_eta = $2, updated_at = now() WHERE id = $3 RETURNING *`,
-      [status, eta, row.id]
-    );
-    const update = await pool.query(
-      `INSERT INTO request_updates (id, request_id, actor_id, audience, status, message, eta)
-       VALUES ($1, $2, $3, 'agent', $4, $5, $6) RETURNING *`,
-      [randomUUID(), row.id, request.principal.id, status, message, eta]
-    );
+    const client = await pool.connect();
+    let updatedRequest;
+    let officeUpdate;
+    try {
+      await client.query("BEGIN");
+      const currentRequest = await client.query(
+        "SELECT route_version FROM service_requests WHERE id = $1 FOR UPDATE",
+        [row.id]
+      );
+      if (currentRequest.rows[0]?.route_version !== row.route_version) {
+        throw httpError(409, "INVALID_REQUEST_STATE", "This office task belongs to an older route.");
+      }
+      const lockedTask = await client.query(
+        `SELECT * FROM request_office_tasks WHERE id = $1 AND status IN ('forwarded', 'in_progress', 'requires_information') FOR UPDATE`,
+        [task.id]
+      );
+      if (!lockedTask.rows[0]) throw httpError(409, "INVALID_REQUEST_STATE", "This office task is no longer open for an update.");
+      await client.query(
+        `UPDATE request_office_tasks SET status = $1, eta = $2, updated_at = now() WHERE id = $3`,
+        [status, eta, task.id]
+      );
+      const update = await client.query(
+        `INSERT INTO request_updates (id, request_id, actor_id, audience, status, message, eta)
+         VALUES ($1, $2, $3, 'agent', $4, $5, $6) RETURNING *`,
+        [randomUUID(), row.id, request.principal.id, status, `${task.office_name}: ${message}`, eta]
+      );
+      officeUpdate = update.rows[0];
+
+      let aggregateStatus;
+      if (status === "rejected") {
+        await client.query(
+          `UPDATE request_office_tasks SET status = 'cancelled', updated_at = now()
+           WHERE request_id = $1 AND route_version = $2
+             AND status IN ('queued', 'forwarded', 'in_progress', 'requires_information')`,
+          [row.id, row.route_version]
+        );
+        aggregateStatus = "rejected";
+      } else {
+        const stageTasks = await client.query(
+          "SELECT status FROM request_office_tasks WHERE request_id = $1 AND route_version = $2 AND stage = $3",
+          [row.id, row.route_version, task.stage]
+        );
+        if (stageTasks.rows.some((item) => item.status === "requires_information")) {
+          aggregateStatus = "requires_information";
+        } else if (stageTasks.rows.every((item) => item.status === "approved")) {
+          const nextStage = await client.query(
+            "SELECT MIN(stage) AS stage FROM request_office_tasks WHERE request_id = $1 AND route_version = $2 AND stage > $3 AND status = 'queued'",
+            [row.id, row.route_version, task.stage]
+          );
+          if (nextStage.rows[0]?.stage) {
+            await client.query(
+              `UPDATE request_office_tasks SET status = 'forwarded', updated_at = now()
+               WHERE request_id = $1 AND route_version = $2 AND stage = $3 AND status = 'queued'`,
+              [row.id, row.route_version, nextStage.rows[0].stage]
+            );
+            aggregateStatus = "forwarded";
+          } else {
+            aggregateStatus = "approved";
+          }
+        } else {
+          aggregateStatus = "in_progress";
+        }
+      }
+      const result = await client.query(
+        `UPDATE service_requests SET status = $1, updated_at = now() WHERE id = $2 RETURNING *`,
+        [aggregateStatus, row.id]
+      );
+      updatedRequest = result.rows[0];
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
     await audit(request, "office.request_update", "service_request", row.id);
-    reply.send({ request: result.rows[0], officeUpdate: update.rows[0] });
+    reply.send({ request: updatedRequest, officeUpdate });
   });
 
   app.get("/v1/agent/requests/:id/office-updates", async (request) => {
@@ -701,9 +847,14 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
       );
       if (!officeUpdate.rows[0]) throw httpError(404, "NOT_FOUND", "Office update was not found or was already relayed.");
       const update = officeUpdate.rows[0];
+      const currentRequest = await client.query(
+        "SELECT status FROM service_requests WHERE id = $1 FOR UPDATE",
+        [row.id]
+      );
+      if (!currentRequest.rows[0]) throw httpError(404, "NOT_FOUND", "Request was not found.");
       await client.query(
         `UPDATE service_requests SET public_status = $1, public_eta = $2, updated_at = now() WHERE id = $3`,
-        [update.status, update.eta, row.id]
+        [currentRequest.rows[0].status, update.eta, row.id]
       );
       publicUpdate = await client.query(
         `INSERT INTO request_updates (id, request_id, actor_id, audience, status, message, eta)
@@ -725,13 +876,20 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
     const principal = request.principal;
     if (!principal) throw httpError(401, "UNAUTHENTICATED", "Please sign in.");
     const result = await pool.query(
-      `SELECT d.*, r.citizen_id, r.assigned_agent, r.target_office, r.status AS request_status
+      `SELECT d.*, r.citizen_id, r.assigned_agent, r.target_office, r.route_version, r.status AS request_status
        FROM request_documents d JOIN service_requests r ON r.id = d.request_id
        WHERE d.id = $1 AND r.id = $2`,
       [request.params.documentId, request.params.id]
     );
     const document = result.rows[0];
     if (!document) throw httpError(404, "NOT_FOUND", "Document was not found.");
+    if (principal.role === "office") {
+      const task = await pool.query(
+        `SELECT 1 FROM request_office_tasks WHERE request_id = $1 AND route_version = $2 AND office_code = $3 LIMIT 1`,
+        [request.params.id, document.route_version, principal.office_code]
+      );
+      document.office_codes = task.rows.length ? [principal.office_code] : [];
+    }
     if (!canAccessDocument(principal, document)) throw httpError(404, "NOT_FOUND", "Document was not found.");
     await audit(request, "document.read", "service_request", request.params.id);
     reply.header("Content-Type", document.mime_type);
@@ -749,6 +907,23 @@ export async function buildApp({ pool, jwtSecret, storageDirectory } = {}) {
 async function migrate(pool) {
   const migration = await fs.readFile(path.join(__dirname, "../migrations/001_initial.sql"), "utf8");
   await pool.query(migration);
+  const legacyRequests = await pool.query(
+    `SELECT r.id, r.route_version, r.target_office, r.status
+     FROM service_requests r JOIN offices o ON o.code = r.target_office
+     WHERE r.route_version = 0 AND r.status IN ('forwarded', 'in_progress', 'requires_information')
+       AND NOT EXISTS (
+         SELECT 1 FROM request_office_tasks t
+         WHERE t.request_id = r.id AND t.route_version = r.route_version AND t.office_code = r.target_office
+       )`
+  );
+  for (const row of legacyRequests.rows) {
+    await pool.query(
+      `INSERT INTO request_office_tasks (id, request_id, route_version, office_code, stage, status)
+       VALUES ($1, $2, $3, $4, 1, $5)
+       ON CONFLICT (request_id, route_version, office_code) DO NOTHING`,
+      [randomUUID(), row.id, row.route_version, row.target_office, row.status]
+    );
+  }
 }
 
 async function bootstrapAdmin(pool) {

@@ -1,6 +1,6 @@
 # PaperTrail Intake API
 
-Fastify API for citizen accounts, the service/office directory, request intake, private document uploads, agent routing, office review, and relayed citizen updates. PostgreSQL schema is in `migrations/001_initial.sql` and is applied at startup.
+Fastify API for citizen accounts, the service/office directory, request intake, private document uploads, agent-selected parallel or sequential office routing, office validation, and relayed citizen updates. PostgreSQL schema is in `migrations/001_initial.sql` and is applied at startup.
 
 ## Local development
 
@@ -19,7 +19,7 @@ The bootstrap administrator provisions office/agent accounts with `POST /v1/admi
 - `GET /v1/services`, `GET /v1/offices?serviceCode=...`
 - `POST /v1/requests`, `POST /v1/requests/:id/documents?type=...`, `POST /v1/requests/:id/submit`
 - `GET /v1/requests`, `GET /v1/requests/:id`
-- `GET /v1/agent/requests`, `POST /v1/agent/requests/:id/claim`, `POST /v1/agent/requests/:id/forward`
+- `GET /v1/agent/requests`, `POST /v1/agent/requests/:id/claim`, `POST /v1/agent/requests/:id/forward` (`officeCodes`, optional `routingMode`)
 - `GET /v1/office/requests`, `POST /v1/office/requests/:id/update`
 - `GET /v1/agent/requests/:id/office-updates`, `POST /v1/agent/requests/:id/relay`
 - `POST /v1/admin/offices`, `POST /v1/admin/users`

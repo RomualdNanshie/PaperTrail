@@ -46,12 +46,27 @@ CREATE TABLE IF NOT EXISTS service_requests (
   public_status TEXT NOT NULL DEFAULT 'draft',
   assigned_agent UUID REFERENCES users(id),
   target_office TEXT REFERENCES offices(code),
+  route_version INTEGER NOT NULL DEFAULT 0,
   location TEXT NOT NULL,
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   internal_eta DATE,
   public_eta DATE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS route_version INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS request_office_tasks (
+  id UUID PRIMARY KEY,
+  request_id UUID NOT NULL REFERENCES service_requests(id) ON DELETE CASCADE,
+  route_version INTEGER NOT NULL,
+  office_code TEXT NOT NULL REFERENCES offices(code),
+  stage INTEGER NOT NULL CHECK (stage > 0),
+  status TEXT NOT NULL CHECK (status IN ('queued', 'forwarded', 'in_progress', 'requires_information', 'approved', 'rejected', 'cancelled')),
+  eta DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (request_id, route_version, office_code)
 );
 
 CREATE INDEX IF NOT EXISTS service_requests_citizen_created_idx
@@ -60,6 +75,8 @@ CREATE INDEX IF NOT EXISTS service_requests_agent_queue_idx
   ON service_requests (status, assigned_agent, created_at);
 CREATE INDEX IF NOT EXISTS service_requests_office_queue_idx
   ON service_requests (target_office, status, created_at);
+CREATE INDEX IF NOT EXISTS request_office_tasks_queue_idx
+  ON request_office_tasks (office_code, request_id, route_version, status, stage);
 
 CREATE TABLE IF NOT EXISTS request_documents (
   id UUID PRIMARY KEY,

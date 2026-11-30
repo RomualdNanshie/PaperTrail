@@ -13,7 +13,9 @@ async function createTestPool() {
   const migration = await readFile(new URL("../migrations/001_initial.sql", import.meta.url), "utf8");
   database.public.none(migration);
   database.public.none(
-    "INSERT INTO offices (code, name, service_code, region, municipality) VALUES ('identity-littoral', 'Littoral Identity Office', 'national_id', 'Littoral', 'Douala')"
+    `INSERT INTO offices (code, name, service_code, region, municipality) VALUES
+      ('identity-littoral', 'Littoral Identity Office', 'national_id', 'Littoral', 'Douala'),
+      ('identity-northwest', 'North-West Identity Office', 'national_id', 'North-West', 'Bamenda')`
   );
   const { Pool } = database.adapters.createPg();
   return new Pool();
@@ -88,17 +90,27 @@ test("citizen request is routed through an agent and office-scoped review before
     const agent = await insertStaff(pool, "agent");
     const centreOffice = await insertStaff(pool, "office", "identity-office");
     const littoralOffice = await insertStaff(pool, "office", "identity-littoral");
+    const northWestOffice = await insertStaff(pool, "office", "identity-northwest");
     const auth = { authorization: `Bearer ${citizen.token}` };
+
+    const missingSiteLocation = await app.inject({
+      method: "POST",
+      url: "/v1/requests",
+      headers: auth,
+      payload: { serviceCode: "location_permit" }
+    });
+    assert.equal(missingSiteLocation.statusCode, 400);
+    assert.equal(missingSiteLocation.json().error.code, "LOCATION_REQUIRED");
 
     const offices = await app.inject({ method: "GET", url: "/v1/offices?serviceCode=national_id" });
     assert.equal(offices.statusCode, 200);
-    assert.equal(offices.json().offices.length, 2);
+    assert.equal(offices.json().offices.length, 3);
 
     const draftResponse = await app.inject({
       method: "POST",
       url: "/v1/requests",
       headers: auth,
-      payload: { serviceCode: "national_id", officeCode: "identity-littoral", details: { description: "First application" } }
+      payload: { serviceCode: "national_id", details: { description: "First application" } }
     });
     assert.equal(draftResponse.statusCode, 201);
     const requestId = draftResponse.json().request.id;
@@ -135,22 +147,38 @@ test("citizen request is routed through an agent and office-scoped review before
     });
     assert.equal(claim.statusCode, 200);
 
+    const wrongServiceOffice = await app.inject({
+      method: "POST",
+      url: `/v1/agent/requests/${requestId}/forward`,
+      headers: { authorization: `Bearer ${agent.token}` },
+      payload: { officeCodes: ["civil-registry"], routingMode: "parallel" }
+    });
+    assert.equal(wrongServiceOffice.statusCode, 400);
+    assert.equal(wrongServiceOffice.json().error.code, "INVALID_OFFICE");
+
     const forward = await app.inject({
       method: "POST",
       url: `/v1/agent/requests/${requestId}/forward`,
       headers: { authorization: `Bearer ${agent.token}` },
-      payload: {}
+      payload: { officeCodes: ["identity-office", "identity-littoral"], routingMode: "parallel" }
     });
     assert.equal(forward.statusCode, 200);
 
-    const foreignOfficeQueue = await app.inject({
+    const unrelatedOfficeQueue = await app.inject({
+      method: "GET",
+      url: "/v1/office/requests",
+      headers: { authorization: `Bearer ${northWestOffice.token}` }
+    });
+    assert.equal(unrelatedOfficeQueue.statusCode, 200);
+    assert.equal(unrelatedOfficeQueue.json().requests.length, 0);
+
+    const centreOfficeQueue = await app.inject({
       method: "GET",
       url: "/v1/office/requests",
       headers: { authorization: `Bearer ${centreOffice.token}` }
     });
-    assert.equal(foreignOfficeQueue.statusCode, 200);
-    assert.equal(foreignOfficeQueue.json().requests.length, 0);
-
+    assert.equal(centreOfficeQueue.statusCode, 200);
+    assert.equal(centreOfficeQueue.json().requests.length, 1);
     const correctOfficeQueue = await app.inject({
       method: "GET",
       url: "/v1/office/requests",
@@ -159,6 +187,13 @@ test("citizen request is routed through an agent and office-scoped review before
     assert.equal(correctOfficeQueue.statusCode, 200);
     assert.equal(correctOfficeQueue.json().requests.length, 1);
 
+    const centreUpdate = await app.inject({
+      method: "POST",
+      url: `/v1/office/requests/${requestId}/update`,
+      headers: { authorization: `Bearer ${centreOffice.token}` },
+      payload: { status: "in_progress", message: "Initial review is under way.", eta: "2026-12-10" }
+    });
+    assert.equal(centreUpdate.statusCode, 200);
     const officeUpdate = await app.inject({
       method: "POST",
       url: `/v1/office/requests/${requestId}/update`,
@@ -173,16 +208,16 @@ test("citizen request is routed through an agent and office-scoped review before
       headers: { authorization: `Bearer ${agent.token}` }
     });
     assert.equal(agentUpdates.statusCode, 200);
-    const officeUpdateId = agentUpdates.json().updates[0].id;
-    assert.ok(officeUpdateId);
-
-    const relay = await app.inject({
-      method: "POST",
-      url: `/v1/agent/requests/${requestId}/relay`,
-      headers: { authorization: `Bearer ${agent.token}` },
-      payload: { officeUpdateId }
-    });
-    assert.equal(relay.statusCode, 200);
+    assert.equal(agentUpdates.json().updates.length, 2);
+    for (const update of agentUpdates.json().updates) {
+      const relay = await app.inject({
+        method: "POST",
+        url: `/v1/agent/requests/${requestId}/relay`,
+        headers: { authorization: `Bearer ${agent.token}` },
+        payload: { officeUpdateId: update.id }
+      });
+      assert.equal(relay.statusCode, 200);
+    }
 
     const citizenList = await app.inject({ method: "GET", url: "/v1/requests", headers: auth });
     assert.equal(citizenList.statusCode, 200);
@@ -203,6 +238,47 @@ test("citizen request is routed through an agent and office-scoped review before
     });
     assert.equal(agentQueue.statusCode, 200);
     assert.equal(agentQueue.json().requests[0].latest_citizen_response, "I have attached the requested family document.");
+
+    const sequentialRoute = await app.inject({
+      method: "POST",
+      url: `/v1/agent/requests/${requestId}/forward`,
+      headers: { authorization: `Bearer ${agent.token}` },
+      payload: { officeCodes: ["identity-office", "identity-littoral"], routingMode: "sequential" }
+    });
+    assert.equal(sequentialRoute.statusCode, 200);
+    let activeOfficeQueue = await app.inject({
+      method: "GET",
+      url: "/v1/office/requests",
+      headers: { authorization: `Bearer ${centreOffice.token}` }
+    });
+    assert.equal(activeOfficeQueue.json().requests.length, 1);
+    const queuedNextOffice = await app.inject({
+      method: "GET",
+      url: "/v1/office/requests",
+      headers: { authorization: `Bearer ${littoralOffice.token}` }
+    });
+    assert.equal(queuedNextOffice.json().requests.length, 0);
+    const firstApproval = await app.inject({
+      method: "POST",
+      url: `/v1/office/requests/${requestId}/update`,
+      headers: { authorization: `Bearer ${centreOffice.token}` },
+      payload: { status: "approved", message: "First office validation is complete.", eta: "2026-12-12" }
+    });
+    assert.equal(firstApproval.statusCode, 200);
+    activeOfficeQueue = await app.inject({
+      method: "GET",
+      url: "/v1/office/requests",
+      headers: { authorization: `Bearer ${littoralOffice.token}` }
+    });
+    assert.equal(activeOfficeQueue.json().requests.length, 1);
+    const finalApproval = await app.inject({
+      method: "POST",
+      url: `/v1/office/requests/${requestId}/update`,
+      headers: { authorization: `Bearer ${littoralOffice.token}` },
+      payload: { status: "approved", message: "Second office validation is complete.", eta: "2026-12-14" }
+    });
+    assert.equal(finalApproval.statusCode, 200);
+    assert.equal(finalApproval.json().request.status, "approved");
 
     const otherCitizen = await app.inject({
       method: "POST",

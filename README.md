@@ -49,7 +49,7 @@ The platform coordinates public services. It does not replace the legal authorit
 
 1. A citizen registers with the legal name and identity details used to prefill later requests and acknowledges that they must remember and protect their password.
 2. The citizen chooses a service and a responsible office/site, uploads its checklist documents, and submits the request.
-3. An agent claims the request, checks the intake, and forwards it to the selected office.
+3. An agent claims the request, checks the intake, and chooses one or more responsible offices. The agent can route to them in parallel or in a selected sequence.
 4. An office account scoped to that office sends its decision/progress message and optional estimated completion date to the agent.
 5. The agent relays the update; the citizen sees it in the request timeline. The portal polls for new queue updates every 30 seconds.
 6. If the office asks for more information, the citizen can reply/upload another checklist document; the request returns to the agent for review and forwarding.
@@ -94,9 +94,19 @@ Supporting components include the API gateway, notifications, reference adapter,
 | Business registration | Commerce registry, tax office, social-insurance system, council | Payment precedes parallel compliance checks and bundle issuance |
 | Land-title transfer | Land registry, notary, relevant authority | Title, representation, and legal checks are coordinated through the workflow |
 
+## Project documentation
+
+- [Consolidated Cameroon SRS](docs/requirements/main-srs.md)
+- [Architecture overview](docs/architecture/overview.md)
+- [UML and architecture diagrams](docs/architecture/uml.md)
+- [Extended federated-platform target design](docs/architecture/sug_designe.md) — future reference, not the initial release scope
+- [Provisional service document checklists](docs/requirements/service-document-checklists.md)
+- [Requirements traceability](docs/requirements/traceability.md)
+- [Team task distribution and branch plan](docs/team/task-distribution.md)
+
 ## System architecture
 
-For the full component, state, sequence, persistence, event, security, and deployment design, see [detailed architecture and design](docs/architecture/sug_designe.md).
+The extended component, state, sequence, persistence, event, security, and deployment design is in [the federated-platform target design](docs/architecture/sug_designe.md). For the current Cameroon release, see the [architecture overview](docs/architecture/overview.md) and [UML diagrams](docs/architecture/uml.md).
 
 ```mermaid
 flowchart LR

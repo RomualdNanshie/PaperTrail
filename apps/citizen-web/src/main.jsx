@@ -45,8 +45,12 @@ function App() {
         const result = await api("/v1/requests", { token });
         setRequests(result.requests);
       } else if (user?.role === "agent" || user?.role === "admin") {
-        const result = await api("/v1/agent/requests", { token });
+        const [result, officeResult] = await Promise.all([
+          api("/v1/agent/requests", { token }),
+          api("/v1/offices")
+        ]);
         setStaffQueue(result.requests);
+        setAvailableOffices(officeResult.offices);
       } else if (user?.role === "office") {
         const result = await api("/v1/office/requests", { token });
         setStaffQueue(result.requests);
@@ -111,7 +115,7 @@ function App() {
         method: "POST",
         body: JSON.stringify({
           serviceCode: activeService.code,
-          officeCode: form.get("officeCode"),
+          location: form.get("location")?.trim() || undefined,
           details: {
             purpose: form.get("purpose"),
             description: form.get("description")
@@ -180,14 +184,7 @@ function App() {
   }
 
   async function selectService(service) {
-    setError("");
     setActiveService(service);
-    try {
-      const result = await api(`/v1/offices?serviceCode=${encodeURIComponent(service.code)}`);
-      setAvailableOffices(result.offices);
-    } catch (requestError) {
-      setError(requestError.message);
-    }
   }
 
   async function staffAction(path, method = "POST", body = {}) {
@@ -293,10 +290,8 @@ function App() {
           <p>{activeService.description}</p>
           <p className="guidance"><strong>Before you start:</strong> {activeService.guidance}</p>
           <form className="form-grid" onSubmit={startRequest}>
-            <label className="wide">Choose the responsible office
-              <select name="officeCode" required defaultValue=""><option value="" disabled>Select an office</option>{availableOffices.map((office) => <option key={office.code} value={office.code}>{office.name} — {office.municipality}, {office.region}</option>)}</select>
-            </label>
             {activeService.code === "location_permit" && <label>Request type<select name="purpose"><option value="shop">Shop / business location</option><option value="building">Building / construction</option></select></label>}
+            {["land_title", "location_permit"].includes(activeService.code) && <label className="wide">Property or site location<input name="location" maxLength="240" placeholder="Region, municipality, neighbourhood, or parcel reference" required /></label>}
             <label className="wide">What are you applying for?<textarea name="description" rows="3" maxLength="1000" placeholder="Briefly describe your request" required /></label>
             <button className="primary" disabled={busy}>Continue to documents</button>
           </form>
@@ -363,6 +358,7 @@ function App() {
           onRefresh={loadPortal}
           onAction={staffAction}
           onRelay={relayOfficeUpdates}
+          offices={availableOffices}
         />
       )}
     </main>
@@ -376,24 +372,38 @@ function DocumentUpload({ document, uploaded, requestId, busy, onUpload, require
   </label>;
 }
 
-function StaffConsole({ user, queue, token, busy, onRefresh, onAction, onRelay }) {
+function StaffConsole({ user, queue, token, busy, onRefresh, onAction, onRelay, offices }) {
   const isAgent = user.role === "agent" || user.role === "admin";
   return <section className="section-block">
     <div className="section-title"><div><p className="eyebrow">{isAgent ? "Agent work queue" : "Office review queue"}</p><h1>{isAgent ? "Application intake" : "Requests routed to your office"}</h1></div><button className="quiet" onClick={onRefresh}>Refresh</button></div>
     <p className="guidance">Applicant documents contain sensitive personal data. Open only what you need to process an assigned request.</p>
-    {queue.length ? <div className="staff-list">{queue.map((item) => <StaffRequest key={item.id} item={item} isAgent={isAgent} token={token} busy={busy} onAction={onAction} onRelay={onRelay} />)}</div> : <div className="empty-state">No requests are waiting for your role.</div>}
+    {queue.length ? <div className="staff-list">{queue.map((item) => <StaffRequest key={item.id} item={item} isAgent={isAgent} token={token} busy={busy} onAction={onAction} onRelay={onRelay} offices={offices} />)}</div> : <div className="empty-state">No requests are waiting for your role.</div>}
   </section>;
 }
 
-function StaffRequest({ item, isAgent, token, busy, onAction, onRelay }) {
+function StaffRequest({ item, isAgent, token, busy, onAction, onRelay, offices }) {
   const [officeStatus, setOfficeStatus] = useState("in_progress");
   const [officeMessage, setOfficeMessage] = useState("");
   const [eta, setEta] = useState("");
+  const [routingMode, setRoutingMode] = useState("parallel");
+  const [selectedOffices, setSelectedOffices] = useState([]);
   const claimed = item.assigned_agent;
+  const serviceOffices = offices.filter((office) => office.serviceCode === item.service_code);
+
+  function toggleOffice(code) {
+    setSelectedOffices((current) => current.includes(code)
+      ? current.filter((officeCode) => officeCode !== code)
+      : [...current, code]);
+  }
 
   return <article className="staff-card">
     <div className="staff-card-head"><div><p className="eyebrow">{item.service_code} · {item.location}</p><h3>{item.citizen_name}</h3><p>{item.citizen_email} · {item.citizen_phone}</p><p>{item.citizen_date_of_birth} · {item.citizen_place_of_birth} · {item.citizen_nationality}</p><p>Parent/guardian: {item.citizen_mother_name || "—"} / {item.citizen_father_name || "—"}</p></div><span className={`status status-${item.status}`}>{labelStatus(item.status)}</span></div>
     <p>Request <code>{item.id}</code></p>
+    {item.location !== "Not specified" && <p>Location: {item.location}</p>}
+    {isAgent && item.office_tasks?.length > 0 && <div className="route-summary">
+      <strong>Current office route</strong>
+      {item.office_tasks.map((task) => <span key={task.office_code}>Stage {task.stage}: {task.office_code} · {labelStatus(task.status)}</span>)}
+    </div>}
     <div className="staff-docs"><strong>Documents</strong>{(item.documents || []).map((doc) => <button key={doc.id} className="text-button" onClick={async () => {
       try {
         const response = await fetch(`${API_BASE}/v1/requests/${item.id}/documents/${doc.id}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -405,7 +415,27 @@ function StaffRequest({ item, isAgent, token, busy, onAction, onRelay }) {
       } catch (error) { window.alert(error.message); }
     }}>{doc.name} ({doc.type})</button>)}</div>
     {isAgent && !claimed && <button className="primary" disabled={busy} onClick={() => onAction(`/v1/agent/requests/${item.id}/claim`)}>Claim request</button>}
-    {isAgent && claimed && item.status === "claimed" && <button className="primary" disabled={busy} onClick={() => onAction(`/v1/agent/requests/${item.id}/forward`, "POST", {})}>Forward to responsible office</button>}
+    {isAgent && claimed && item.status === "claimed" && <form className="form-grid office-form" onSubmit={(event) => {
+      event.preventDefault();
+      onAction(`/v1/agent/requests/${item.id}/forward`, "POST", { officeCodes: selectedOffices, routingMode });
+      setSelectedOffices([]);
+    }}>
+      <fieldset className="wide route-options">
+        <legend>Choose responsible office(s)</legend>
+        {serviceOffices.map((office) => <label key={office.code} className="route-option">
+          <input type="checkbox" checked={selectedOffices.includes(office.code)} onChange={() => toggleOffice(office.code)} />
+          <span>{office.name} — {office.municipality}, {office.region}</span>
+        </label>)}
+      </fieldset>
+      <label className="wide">How should they review?
+        <select value={routingMode} onChange={(event) => setRoutingMode(event.target.value)}>
+          <option value="parallel">At the same time (parallel)</option>
+          <option value="sequential">One after another, in selection order</option>
+        </select>
+      </label>
+      {routingMode === "sequential" && selectedOffices.length > 1 && <small className="wide">Review order: {selectedOffices.map((code, index) => `${index + 1}. ${serviceOffices.find((office) => office.code === code)?.name || code}`).join(" → ")}</small>}
+      <button className="primary" disabled={busy || !selectedOffices.length}>Forward to selected office(s)</button>
+    </form>}
     {isAgent && claimed && <div className="relay-area"><button className="quiet" disabled={busy} onClick={() => onRelay(item.id)}>Check and relay office update</button><small>Relay forwards new office messages and their estimated completion dates to the citizen.</small></div>}
     {!isAgent && <form className="form-grid office-form" onSubmit={(event) => {
       event.preventDefault();

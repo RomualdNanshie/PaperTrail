@@ -1,8 +1,10 @@
-# PaperTrail Architecture and Design
+# PaperTrail Federated Platform — Extended Target Design
 
-This document contains the detailed logical, process, data, security, and deployment designs derived from the PaperTrail Software Requirements Specification (SRS).
+This document preserves the detailed logical, process, data, security, and deployment designs from the original PaperTrail Software Requirements Specification (SRS). It describes a **longer-term federated-platform target**, not the implementation scope of the initial Cameroon release. For the current four-service, human-agent workflow, use the [consolidated SRS](../requirements/main-srs.md), [architecture overview](./overview.md), and [UML diagrams](./uml.md).
 
-The repository remains a template. Component, database, and deployment names describe intended boundaries and are not evidence that every feature is implemented.
+The current release covers National ID cards, Birth certificates, Land title/land-record requests, and location/building permissions. A human agent selects offices and parallel or sequential routing per request; office officers validate assigned tasks and return decisions/ETAs to the agent. Government API integrations, consent-based data exchange, signed document issuance, public verification, payments, Google OIDC, and external SMS/email delivery are not implemented in the initial release.
+
+The repository is a local prototype. Component, database, and deployment names below describe intended boundaries and are not evidence that every feature is implemented or authorized. In particular, Sections 5–9 contain future integration examples; their hospital/civil-registry exchange, business-registration payment, signing, wallet, and public-verification flows must not be presented as current behavior.
 
 ## 1. Architectural Principles
 
@@ -201,7 +203,7 @@ sequenceDiagram
     end
 ```
 
-## 6. Birth Certificate Sequence
+## 6. Future Reference Sequence — Birth Certificate Office Integration
 
 ```mermaid
 sequenceDiagram
@@ -237,7 +239,7 @@ sequenceDiagram
 
 Hospital, civil-registry, citizen-wallet, and audit records remain separate. The hospital notification creates or updates a draft source record; it is not itself final citizen authorization or document issuance.
 
-## 7. Business Registration Parallel Workflow
+## 7. Future Reference Workflow — Stand-alone Business Registration
 
 ```mermaid
 flowchart TD
