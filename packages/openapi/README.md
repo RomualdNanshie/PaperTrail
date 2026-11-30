@@ -1,3 +1,8 @@
 # OpenAPI Contracts
 
-Place versioned service API specifications here. Contracts are generated or reviewed before implementation changes.
+The implemented local citizen-services API is documented in [openapi.yaml](./openapi.yaml).
+The contract covers citizen registration and requests, staff queues, document upload and
+retrieval, office updates, and administrative provisioning.
+
+The specification describes the current prototype, not integrations with government
+systems. Update it alongside API route changes.

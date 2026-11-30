@@ -28,6 +28,15 @@ The gateway is an ingress and policy point, not a monolithic business layer. The
 | M5 Appointments and Payments | `services/appointments-payments` |
 | M6 Audit and Analytics | `services/audit-analytics` |
 
+## Current prototype boundary
+
+The citizen-services workflow is currently implemented as a local prototype in
+`apps/citizen-web` and `services/api-gateway`, backed by PostgreSQL. The citizen portal
+and workflow modules listed above are architectural targets, not independent services
+in the current deployment. Government-office integrations, production notifications,
+and several other module capabilities remain unimplemented; see
+`docs/requirements/traceability.md` for the current status.
+
 ## Cross-cutting requirements
 
 - Every mutating request carries a request ID and authenticated subject.

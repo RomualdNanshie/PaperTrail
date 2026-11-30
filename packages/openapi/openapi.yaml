@@ -1,0 +1,352 @@
+openapi: 3.1.0
+info:
+  title: PaperTrail Citizen Services API
+  version: 1.0.0
+  description: Citizen application intake, human-agent routing, office review, and relayed status updates.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: Liveness probe
+      responses:
+        "200":
+          description: API process is running
+  /ready:
+    get:
+      security: []
+      summary: Readiness probe
+      responses:
+        "200": { description: API and database are ready }
+        "503": { description: Database is unavailable }
+  /v1/services:
+    get:
+      security: []
+      summary: List citizen services and starter document checklists
+      responses:
+        "200":
+          description: Service catalogue
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Service" }
+  /v1/offices:
+    get:
+      security: []
+      summary: List active offices/sites
+      parameters:
+        - in: query
+          name: serviceCode
+          schema: { type: string }
+      responses:
+        "200": { description: Matching public office directory }
+  /v1/auth/register:
+    post:
+      security: []
+      summary: Register a citizen account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Registration" }
+      responses:
+        "201": { description: Account created and signed in }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: Email is already registered }
+  /v1/auth/login:
+    post:
+      security: []
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Signed-in user and short-lived JWT }
+        "401": { description: Invalid credentials }
+  /v1/me:
+    get:
+      summary: Get the authenticated user profile
+      responses:
+        "200": { description: Current user's profile }
+  /v1/admin/offices:
+    post:
+      summary: Add an office/site
+      description: Requires the admin role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, serviceCode, region, municipality]
+              properties:
+                code: { type: string }
+                name: { type: string }
+                serviceCode: { type: string }
+                region: { type: string }
+                municipality: { type: string }
+      responses:
+        "201": { description: Office/site created }
+        "403": { description: Admin role required }
+  /v1/admin/users:
+    post:
+      summary: Provision an agent or office account
+      description: Requires the admin role. Public registration cannot create staff accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, role, fullName]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 12 }
+                role: { type: string, enum: [agent, office] }
+                officeCode: { type: string }
+                fullName: { type: string }
+      responses:
+        "201": { description: Staff account created }
+  /v1/requests:
+    get:
+      summary: List the authenticated citizen's applications
+      responses:
+        "200": { description: Applications, citizen-visible updates, and document metadata }
+    post:
+      summary: Create a draft request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serviceCode, officeCode]
+              properties:
+                serviceCode: { type: string }
+                officeCode: { type: string }
+                details: { type: object }
+      responses:
+        "201": { description: Draft created }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /v1/requests/{requestId}:
+    get:
+      summary: Read one of the authenticated citizen's requests
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      responses:
+        "200": { description: Request and public update timeline }
+        "404": { description: Not found }
+  /v1/requests/{requestId}/documents:
+    post:
+      summary: Upload or replace a draft document
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+        - in: query
+          name: type
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201": { description: Document saved to private local storage }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "415": { description: Unsupported file content }
+  /v1/requests/{requestId}/documents/{documentId}:
+    get:
+      summary: Download a document if authorized for this request
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Private PDF/JPEG/PNG document }
+        "404": { description: Not found or not authorized }
+    delete:
+      summary: Remove a document from a citizen's own draft
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Document removed }
+  /v1/requests/{requestId}/submit:
+    post:
+      summary: Submit a draft after required documents are present
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      responses:
+        "202": { description: Request submitted to the agent queue }
+        "400": { description: Required documents are missing }
+  /v1/requests/{requestId}/respond:
+    post:
+      summary: Reply to an office request for more information
+      description: Citizens may upload additional checklist documents before sending this response.
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 1000 }
+      responses:
+        "202": { description: Response sent to the assigned agent for review }
+        "409": { description: Request is not awaiting a citizen response }
+  /v1/agent/requests:
+    get:
+      summary: List unclaimed and own assigned requests
+      description: Requires agent or admin role.
+      responses:
+        "200": { description: Requests available to the agent }
+  /v1/agent/requests/{requestId}/claim:
+    post:
+      summary: Claim an unassigned request
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      responses:
+        "200": { description: Request claimed }
+        "409": { description: Request is no longer available }
+  /v1/agent/requests/{requestId}/forward:
+    post:
+      summary: Forward the claimed request to its selected responsible office
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      responses:
+        "200": { description: Request forwarded }
+  /v1/office/requests:
+    get:
+      summary: List requests routed to this office code
+      description: Requires office or admin role.
+      responses:
+        "200": { description: Office-scoped request queue }
+  /v1/office/requests/{requestId}/update:
+    post:
+      summary: Send progress, decision, message and optional ETA to the agent
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, message]
+              properties:
+                status:
+                  type: string
+                  enum: [in_progress, requires_information, approved, rejected]
+                message: { type: string, maxLength: 1000 }
+                eta: { type: string, format: date, nullable: true }
+      responses:
+        "200": { description: Office update delivered to agent inbox, not directly to citizen }
+  /v1/agent/requests/{requestId}/office-updates:
+    get:
+      summary: List office updates not yet relayed to the citizen
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      responses:
+        "200": { description: Agent-visible office updates }
+  /v1/agent/requests/{requestId}/relay:
+    post:
+      summary: Relay an office update to the citizen
+      parameters:
+        - $ref: "#/components/parameters/requestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [officeUpdateId]
+              properties:
+                officeUpdateId: { type: string, format: uuid }
+      responses:
+        "200": { description: Update added to citizen timeline with ETA }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    requestId:
+      in: path
+      name: requestId
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Invalid request data
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+  schemas:
+    Registration:
+      type: object
+      required: [fullName, email, password, dateOfBirth, placeOfBirth, gender, phone, region, passwordAcknowledged]
+      properties:
+        fullName: { type: string, maxLength: 160 }
+        email: { type: string, format: email }
+        password: { type: string, minLength: 12 }
+        dateOfBirth: { type: string, format: date }
+        placeOfBirth: { type: string }
+        gender: { type: string }
+        phone: { type: string }
+        region: { type: string }
+        nationality: { type: string, default: Cameroonian }
+        motherName: { type: string }
+        fatherName: { type: string }
+        passwordAcknowledged: { type: boolean, const: true }
+    Service:
+      type: object
+      required: [code, name, office, description, guidance, requiredDocuments, optionalDocuments]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        office: { type: string }
+        description: { type: string }
+        guidance: { type: string }
+        requiredDocuments:
+          type: array
+          items: { $ref: "#/components/schemas/DocumentRequirement" }
+        optionalDocuments:
+          type: array
+          items: { $ref: "#/components/schemas/DocumentRequirement" }
+    DocumentRequirement:
+      type: object
+      required: [type, label]
+      properties:
+        type: { type: string }
+        label: { type: string }
