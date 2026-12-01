@@ -445,8 +445,8 @@ flowchart TB
 
 | Component | Local asset | Deployment direction |
 |---|---|---|
-| API gateway | `services/api-gateway/Dockerfile` | Deployment, Service, readiness and liveness probes |
-| Citizen web | `apps/citizen-web/Dockerfile` | Deployment and Service behind ingress |
+| API gateway | `backend/services/api-gateway/Dockerfile` | Deployment, Service, readiness and liveness probes |
+| Citizen web | `frontend/papertrail-web/Dockerfile` | Deployment and Service behind ingress |
 | Module services | Future service Dockerfiles | Separate Deployments, Services, HPAs, and databases |
 | Office adapters | Future adapter containers | Hosted centrally or deployed on an office site |
 | PostgreSQL | Docker Compose | StatefulSets or managed PostgreSQL; one database per boundary |

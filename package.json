@@ -3,17 +3,18 @@
   "private": true,
   "version": "0.1.0",
   "workspaces": [
-    "apps/*",
-    "services/*",
-    "adapters/reference-adapter",
-    "adapters/simulated-offices/*",
-    "packages/*"
+    "frontend/*",
+    "backend/services/*",
+    "backend/adapters/reference-adapter",
+    "backend/simulators/*",
+    "backend/contracts/*",
+    "backend/shared"
   ],
   "scripts": {
     "dev": "npm run dev --workspace @papertrail/citizen-web",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "eslint apps/citizen-web/src services/api-gateway/src"
+    "lint": "eslint frontend/papertrail-web/src backend/services/api-gateway/src"
   },
   "devDependencies": {
     "eslint": "^9.17.0",

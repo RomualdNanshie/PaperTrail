@@ -58,20 +58,20 @@ flowchart LR
     Notify -. after provider setup .-> Providers
 ```
 
-In the first local prototype, `apps/citizen-web` serves the citizen and staff UI, and `services/api-gateway` hosts registration, applications, documents, agent routing, office validation, and basic audit operations. PostgreSQL and a private local upload volume support development. The diagram above shows the intended separation, not the current container count.
+In the first local prototype, `frontend/papertrail-web` serves the citizen and staff UI, and `backend/services/api-gateway` hosts registration, applications, documents, agent routing, office validation, and basic audit operations. PostgreSQL and a private local upload volume support development. The diagram above shows the intended separation, not the current container count.
 
 ## Module mapping and group ownership
 
 | SRS module | Repository component | Current / target responsibility |
 |---|---|---|
-| Platform | `services/api-gateway` | Current API and authorization boundary; target is a thin gateway over domain APIs |
-| M1 Citizen Portal and Wallet | `services/citizen-portal`, `apps/citizen-web` | Citizen profile, service catalogue, application drafts, documents, tracking, and future wallet |
-| M2 Workflow Engine | `services/workflow` | Agent queue, per-request route, office tasks, parallel/sequential stages, and SLA behavior |
-| M3 Consent and Exchange | `services/identity-consent`, `services/exchange`, `adapters/*` | Future consent, legal-basis checks, office adapter registry, and authorized data exchange |
-| M4 Verifiable Documents and Trust | `services/document-trust`, `apps/verifier-web` | Future document issuance, signatures, QR verification, and revocation |
-| M5 Appointments, Queues and Payments | `services/appointments-payments` | Later appointments, fees, payment sandbox, and settlement |
-| M6 Audit and Analytics | `services/audit-analytics` | Audit history, citizen access view, office-level measures, and bottleneck reports |
-| Cross-cutting notifications | `services/notification` | In-app timeline now; SMS/email after provider configuration |
+| Platform | `backend/services/api-gateway` | Current API and authorization boundary; target is a thin gateway over domain APIs |
+| M1 Citizen Portal and Wallet | `backend/services/citizen-portal`, `frontend/papertrail-web` | Citizen profile, service catalogue, application drafts, documents, tracking, and future wallet |
+| M2 Workflow Engine | `backend/services/workflow` | Agent queue, per-request route, office tasks, parallel/sequential stages, and SLA behavior |
+| M3 Consent and Exchange | `backend/services/identity-consent`, `backend/services/exchange`, `backend/adapters`, `backend/simulators` | Future consent, legal-basis checks, office adapter registry, and authorized data exchange |
+| M4 Verifiable Documents and Trust | `backend/services/document-trust`, `frontend/verifier-web` | Future document issuance, signatures, QR verification, and revocation |
+| M5 Appointments, Queues and Payments | `backend/services/appointments-payments` | Later appointments, fees, payment sandbox, and settlement |
+| M6 Audit and Analytics | `backend/services/audit-analytics` | Audit history, citizen access view, office-level measures, and bottleneck reports |
+| Cross-cutting notifications | `backend/services/notification` | In-app timeline now; SMS/email after provider configuration |
 
 The user owns API Gateway, the frontend, CI/CD, M1 Citizen Portal, and M6 Audit and Analytics. The other module assignments are proposed in [team task distribution](../team/task-distribution.md), pending confirmation by the group.
 

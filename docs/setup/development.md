@@ -24,7 +24,7 @@ The citizen app is at `http://localhost:3000`. Use the one-time administrator cr
 - Citizen web: `http://localhost:3000`
 - API health: `http://localhost:8080/health` (also proxied via the web app)
 - API readiness: `http://localhost:8080/ready`
-- API contract: `packages/openapi/openapi.yaml`
+- API contract: `backend/contracts/openapi/openapi.yaml`
 - RabbitMQ management: `http://localhost:15672`
 - MinIO console: `http://localhost:9001`
 - PostgreSQL: `localhost:5432`

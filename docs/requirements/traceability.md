@@ -8,7 +8,7 @@ The code currently concentrates several domain operations in the API Gateway. Th
 
 | Requirement IDs | Current status | Implementation and evidence / remaining work |
 |---|---|---|
-| FR-IAM-01–05 | Implemented (prototype) | Citizen registration, password hash/policy, password reminder acknowledgement, login, and role-based API access in `services/api-gateway/src/server.js` and `security.js`; see `security.test.js` and API registration/access tests. Staff role provisioning remains an administrator operation. |
+| FR-IAM-01–05 | Implemented (prototype) | Citizen registration, password hash/policy, password reminder acknowledgement, login, and role-based API access in `backend/services/api-gateway/src/server.js` and `security.js`; see `security.test.js` and API registration/access tests. Staff role provisioning remains an administrator operation. |
 | FR-IAM-06 | Planned | Google OIDC and safe account linking are not configured. Password login remains the available path. |
 | FR-IAM-07–08 | Planned | Contact ownership verification and staff MFA are not implemented. Do not send external notifications or use contacts for recovery until verified. |
 | FR-CP-01–02 | Implemented (provisional) | Four service catalogue entries and per-service required/optional document guidance in `services.js`. The checklist page warns that office approval is required. |
@@ -35,12 +35,12 @@ The code currently concentrates several domain operations in the API Gateway. Th
 
 ### Primary implementation and test evidence
 
-- API, routing, office updates, and relay: [`server.js`](../../services/api-gateway/src/server.js), [`api.test.js`](../../services/api-gateway/src/api.test.js)
-- Authorization boundaries: [`access.test.js`](../../services/api-gateway/src/access.test.js)
-- Password and token behavior: [`security.js`](../../services/api-gateway/src/security.js), [`security.test.js`](../../services/api-gateway/src/security.test.js)
-- Service catalogue and provisional checklists: [`services.js`](../../services/api-gateway/src/services.js)
-- OpenAPI contract: [`openapi.yaml`](../../packages/openapi/openapi.yaml)
-- Citizen and staff UI: [`main.jsx`](../../apps/citizen-web/src/main.jsx)
+- API, routing, office updates, and relay: [`server.js`](../../backend/services/api-gateway/src/server.js), [`api.test.js`](../../backend/services/api-gateway/src/api.test.js)
+- Authorization boundaries: [`access.test.js`](../../backend/services/api-gateway/src/access.test.js)
+- Password and token behavior: [`security.js`](../../backend/services/api-gateway/src/security.js), [`security.test.js`](../../backend/services/api-gateway/src/security.test.js)
+- Service catalogue and provisional checklists: [`services.js`](../../backend/services/api-gateway/src/services.js)
+- OpenAPI contract: [`openapi.yaml`](../../backend/contracts/openapi/openapi.yaml)
+- Citizen and staff UI: [`main.jsx`](../../frontend/papertrail-web/src/main.jsx)
 
 ## Non-functional requirements
 

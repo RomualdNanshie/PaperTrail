@@ -24,7 +24,7 @@ The bootstrap administrator provisions office/agent accounts with `POST /v1/admi
 - `GET /v1/agent/requests/:id/office-updates`, `POST /v1/agent/requests/:id/relay`
 - `POST /v1/admin/offices`, `POST /v1/admin/users`
 
-All authenticated endpoints use `Authorization: Bearer <JWT>`. See `packages/openapi/openapi.yaml` for the API contract.
+All authenticated endpoints use `Authorization: Bearer <JWT>`. See `backend/contracts/openapi/openapi.yaml` for the API contract.
 
 ## Prototype security boundaries
 

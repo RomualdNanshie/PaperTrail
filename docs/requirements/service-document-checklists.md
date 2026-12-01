@@ -2,7 +2,7 @@
 
 The portal provides a reusable applicant profile, a per-service upload checklist, and an application workflow in which a human agent chooses the responsible office or offices after submission. Citizens do not choose the destination office. **These lists are not legal advice or a statement of current official requirements.** Document rules can vary by application type, council, region, late registration, first application, replacement, and the receiving office. An authorized office must confirm each checklist before real applicants rely on it.
 
-The project is set in Cameroon. A live web lookup during implementation did not return verifiable official checklists for all four services. The Ministry of Housing and Urban Development site was reachable, but the reviewed pages did not establish the requested permit checklist; the DGSN page path attempted was unavailable, and MINCAF/MINJUSTICE could not be reached. The source definitions therefore remain explicitly marked as office-confirmation guidance in `services/api-gateway/src/services.js`.
+The project is set in Cameroon. A live web lookup during implementation did not return verifiable official checklists for all four services. The Ministry of Housing and Urban Development site was reachable, but the reviewed pages did not establish the requested permit checklist; the DGSN page path attempted was unavailable, and MINCAF/MINJUSTICE could not be reached. The source definitions therefore remain explicitly marked as office-confirmation guidance in `backend/services/api-gateway/src/services.js`.
 
 | Service | Required starter uploads | Conditional/optional uploads |
 |---|---|---|

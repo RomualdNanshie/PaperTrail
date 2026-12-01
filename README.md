@@ -54,7 +54,7 @@ The platform coordinates public services. It does not replace the legal authorit
 5. The agent relays the update; the citizen sees it in the request timeline. The portal polls for new queue updates every 30 seconds.
 6. If the office asks for more information, the citizen can reply/upload another checklist document; the request returns to the agent for review and forwarding.
 
-The implemented service choices are national identity card, birth certificate, land title, and shop/building location permit. Checklists are provisional and must be confirmed by each competent authority before real use. See [starter document checklists](docs/requirements/service-document-checklists.md) and [the API contract](packages/openapi/openapi.yaml).
+The implemented service choices are national identity card, birth certificate, land title, and shop/building location permit. Checklists are provisional and must be confirmed by each competent authority before real use. See [starter document checklists](docs/requirements/service-document-checklists.md) and [the API contract](backend/contracts/openapi/openapi.yaml).
 
 ## SRS scope
 
@@ -77,12 +77,12 @@ The source document is available at [docs/PaperTrail — Software Requirements S
 
 | Module | Responsibility | Primary implementation |
 |---|---|---|
-| M1 Citizen Portal and Document Wallet | Service catalogue, applications, drafts, status timeline, uploads, wallet, delegation | `apps/citizen-web`, `services/citizen-portal`, `apps/mobile` |
-| M2 Workflow Engine | State machines, tasks, parallel branches, timers, deadlines, escalation | `services/workflow` |
-| M3 Consent and Inter-Office Exchange | Consent and legal-basis tokens, adapter registry, scoped requests, event publication | `services/exchange`, `services/identity-consent`, `adapters/simulated-offices/` |
-| M4 Verifiable Documents and Trust | Templates, Ed25519 signing, QR codes, verification, revocation, key rotation | `services/document-trust`, `apps/verifier-web` |
-| M5 Appointments, Queues and Payments | Slots, queues, fee schedules, payment, settlement, refunds | `services/appointments-payments` |
-| M6 Audit and Analytics | Hash-chained audit, access history, disputes, bottleneck reports | `services/audit-analytics` |
+| M1 Citizen Portal and Document Wallet | Service catalogue, applications, drafts, status timeline, uploads, wallet, delegation | `frontend/papertrail-web`, `backend/services/citizen-portal`, `frontend/papertrail-mobile` |
+| M2 Workflow Engine | State machines, tasks, parallel branches, timers, deadlines, escalation | `backend/services/workflow` |
+| M3 Consent and Inter-Office Exchange | Consent and legal-basis tokens, adapter registry, scoped requests, event publication | `backend/services/exchange`, `backend/services/identity-consent`, `backend/simulators/` |
+| M4 Verifiable Documents and Trust | Templates, Ed25519 signing, QR codes, verification, revocation, key rotation | `backend/services/document-trust`, `frontend/verifier-web` |
+| M5 Appointments, Queues and Payments | Slots, queues, fee schedules, payment, settlement, refunds | `backend/services/appointments-payments` |
+| M6 Audit and Analytics | Hash-chained audit, access history, disputes, bottleneck reports | `backend/services/audit-analytics` |
 
 Supporting components include the API gateway, notifications, reference adapter, object storage, event broker, identity provider, payment gateway, SMS gateway, and signing key vault.
 
@@ -356,27 +356,26 @@ The repository includes Dockerfiles, Docker Compose dependencies, Kubernetes nam
 
 ```text
 PaperTrail/
-├── apps/
-│   ├── citizen-web/
+├── frontend/
+│   ├── papertrail-web/
+│   ├── papertrail-mobile/
 │   ├── office-console/
-│   ├── verifier-web/
-│   └── mobile/
-├── services/
-│   ├── api-gateway/
-│   ├── identity-consent/
-│   ├── citizen-portal/
-│   ├── workflow/
-│   ├── exchange/
-│   ├── document-trust/
-│   ├── appointments-payments/
-│   ├── notification/
-│   └── audit-analytics/
-├── adapters/
-│   ├── reference-adapter/
-│   └── simulated-offices/
-├── packages/
+│   └── verifier-web/
+├── backend/
+│   ├── services/
+│   │   ├── api-gateway/
+│   │   ├── identity-consent/
+│   │   ├── citizen-portal/
+│   │   ├── workflow/
+│   │   ├── exchange/
+│   │   ├── document-trust/
+│   │   ├── appointments-payments/
+│   │   ├── notification/
+│   │   └── audit-analytics/
+│   ├── adapters/reference-adapter/
+│   ├── simulators/
+│   ├── contracts/openapi/
 │   ├── shared/
-│   ├── openapi/
 │   └── database-migrations/
 ├── infra/
 │   ├── docker/
@@ -487,6 +486,6 @@ See [requirements traceability](docs/requirements/traceability.md).
 - [Development setup](docs/setup/development.md)
 - [Requirements traceability](docs/requirements/traceability.md)
 - [Starter document checklists](docs/requirements/service-document-checklists.md)
-- [OpenAPI contract](packages/openapi/openapi.yaml)
+- [OpenAPI contract](backend/contracts/openapi/openapi.yaml)
 - [Local deployment runbook](docs/runbooks/local-deployment.md)
 - [SRS PDF](docs/PaperTrail%20%E2%80%94%20Software%20Requirements%20Specification.pdf)

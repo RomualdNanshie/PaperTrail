@@ -27,10 +27,10 @@ These are role-based proposals, not confirmed assignments for the unnamed teamma
 
 ### Confirmed ownership of the user
 
-- `services/api-gateway`: current API boundary, authentication/authorization, consistent errors, request IDs, and route integration.
-- `apps/citizen-web`: citizen journey plus agent and office views needed for the initial workflow.
-- `services/citizen-portal`: citizen profile, request, document metadata, and tracking responsibilities. In the current prototype some logic remains in the gateway; service extraction should happen through a reviewed contract.
-- `services/audit-analytics`: audit and analytics responsibility. The existing gateway audit table is basic prototype logging, not the finished M6 service.
+- `backend/services/api-gateway`: current API boundary, authentication/authorization, consistent errors, request IDs, and route integration.
+- `frontend/papertrail-web`: citizen journey plus agent and office views needed for the initial workflow.
+- `backend/services/citizen-portal`: citizen profile, request, document metadata, and tracking responsibilities. In the current prototype some logic remains in the gateway; service extraction should happen through a reviewed contract.
+- `backend/services/audit-analytics`: audit and analytics responsibility. The existing gateway audit table is basic prototype logging, not the finished M6 service.
 - CI/CD: build, test, lint, and later deploy only after quality gates pass.
 
 ## 3. Service/component deliverables
@@ -94,7 +94,7 @@ Keep names lowercase and hyphen-separated. Use a new short-lived branch per cohe
 - Every branch must reference a requirement ID, issue, or explicit test case.
 - Every pull request needs at least one reviewer other than its author; each member reviews at least one teammate pull request.
 - CI must pass build, tests, and lint before merge. A failed gate is not bypassed for a demo; use a documented release exception only if the supervisor approves it.
-- Changes to public APIs update `packages/openapi/openapi.yaml` and the relevant consumer.
+- Changes to public APIs update `backend/contracts/openapi/openapi.yaml` and the relevant consumer.
 - Database changes are additive/idempotent where possible and have migration/integration tests.
 - No production deployment occurs until VPS secrets, TLS, backups, rollback, and responsible operator are confirmed.
 - Demonstration accounts use synthetic data. Never use real citizen records in tests, screenshots, or the repository.

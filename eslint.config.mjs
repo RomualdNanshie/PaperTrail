@@ -7,7 +7,7 @@ export default [
     ignores: ["**/dist/**", "**/node_modules/**"]
   },
   {
-    files: ["apps/citizen-web/src/**/*.{js,jsx}", "services/api-gateway/src/**/*.js"],
+    files: ["frontend/papertrail-web/src/**/*.{js,jsx}", "backend/services/api-gateway/src/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",
