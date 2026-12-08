@@ -10,11 +10,12 @@
 
 PaperTrail is a federated digital public-services platform. Citizens submit one application, participating offices process assigned steps, consent controls inter-office data exchange, and approved documents are digitally signed and independently verifiable.
 
-This repository is an implementation template derived from the PaperTrail Software Requirements Specification (SRS), not a production government system.
+This repository is a working local prototype derived from the PaperTrail Software Requirements Specification (SRS), not a production government system. The current implemented journey is citizen registration, application/document intake, human-agent routing, office review, and agent-relayed status updates. Other architecture areas in the SRS remain future work.
 
 ## Table of Contents
 
 - [Vision](#vision)
+- [Current prototype business flow](#current-prototype-business-flow)
 - [SRS scope](#srs-scope)
 - [Platform modules](#platform-modules)
 - [Reference journeys](#reference-journeys)
@@ -44,6 +45,17 @@ PaperTrail removes the citizen as a manual courier between offices. It provides:
 
 The platform coordinates public services. It does not replace the legal authority or become the central master database of participating offices.
 
+## Current prototype business flow
+
+1. A citizen registers with the legal name and identity details used to prefill later requests and acknowledges that they must remember and protect their password.
+2. The citizen chooses a service and a responsible office/site, uploads its checklist documents, and submits the request.
+3. An agent claims the request, checks the intake, and chooses one or more responsible offices. The agent can route to them in parallel or in a selected sequence.
+4. An office account scoped to that office sends its decision/progress message and optional estimated completion date to the agent.
+5. The agent relays the update; the citizen sees it in the request timeline. The portal polls for new queue updates every 30 seconds.
+6. If the office asks for more information, the citizen can reply/upload another checklist document; the request returns to the agent for review and forwarding.
+
+The implemented service choices are national identity card, birth certificate, land title, and shop/building location permit. Checklists are provisional and must be confirmed by each competent authority before real use. See [starter document checklists](docs/requirements/service-document-checklists.md) and [the API contract](backend/contracts/openapi/openapi.yaml).
+
 ## SRS scope
 
 The SRS defines:
@@ -65,12 +77,12 @@ The source document is available at [docs/PaperTrail — Software Requirements S
 
 | Module | Responsibility | Primary implementation |
 |---|---|---|
-| M1 Citizen Portal and Document Wallet | Service catalogue, applications, drafts, status timeline, uploads, wallet, delegation | `apps/citizen-web`, `services/citizen-portal`, `apps/mobile` |
-| M2 Workflow Engine | State machines, tasks, parallel branches, timers, deadlines, escalation | `services/workflow` |
-| M3 Consent and Inter-Office Exchange | Consent and legal-basis tokens, adapter registry, scoped requests, event publication | `services/exchange`, `services/identity-consent`, `adapters/simulated-offices/` |
-| M4 Verifiable Documents and Trust | Templates, Ed25519 signing, QR codes, verification, revocation, key rotation | `services/document-trust`, `apps/verifier-web` |
-| M5 Appointments, Queues and Payments | Slots, queues, fee schedules, payment, settlement, refunds | `services/appointments-payments` |
-| M6 Audit and Analytics | Hash-chained audit, access history, disputes, bottleneck reports | `services/audit-analytics` |
+| M1 Citizen Portal and Document Wallet | Service catalogue, applications, drafts, status timeline, uploads, wallet, delegation | `frontend/papertrail-web`, `backend/services/citizen-portal`, `frontend/papertrail-mobile` |
+| M2 Workflow Engine | State machines, tasks, parallel branches, timers, deadlines, escalation | `backend/services/workflow` |
+| M3 Consent and Inter-Office Exchange | Consent and legal-basis tokens, adapter registry, scoped requests, event publication | `backend/services/exchange`, `backend/services/identity-consent`, `backend/simulators/` |
+| M4 Verifiable Documents and Trust | Templates, Ed25519 signing, QR codes, verification, revocation, key rotation | `backend/services/document-trust`, `frontend/verifier-web` |
+| M5 Appointments, Queues and Payments | Slots, queues, fee schedules, payment, settlement, refunds | `backend/services/appointments-payments` |
+| M6 Audit and Analytics | Hash-chained audit, access history, disputes, bottleneck reports | `backend/services/audit-analytics` |
 
 Supporting components include the API gateway, notifications, reference adapter, object storage, event broker, identity provider, payment gateway, SMS gateway, and signing key vault.
 
@@ -82,7 +94,19 @@ Supporting components include the API gateway, notifications, reference adapter,
 | Business registration | Commerce registry, tax office, social-insurance system, council | Payment precedes parallel compliance checks and bundle issuance |
 | Land-title transfer | Land registry, notary, relevant authority | Title, representation, and legal checks are coordinated through the workflow |
 
+## Project documentation
+
+- [Consolidated Cameroon SRS](docs/requirements/main-srs.md)
+- [Architecture overview](docs/architecture/overview.md)
+- [UML and architecture diagrams](docs/architecture/uml.md)
+- [Extended federated-platform target design](docs/architecture/sug_designe.md) — future reference, not the initial release scope
+- [Provisional service document checklists](docs/requirements/service-document-checklists.md)
+- [Requirements traceability](docs/requirements/traceability.md)
+- [Team task distribution and branch plan](docs/team/task-distribution.md)
+
 ## System architecture
+
+The extended component, state, sequence, persistence, event, security, and deployment design is in [the federated-platform target design](docs/architecture/sug_designe.md). For the current Cameroon release, see the [architecture overview](docs/architecture/overview.md) and [UML diagrams](docs/architecture/uml.md).
 
 ```mermaid
 flowchart LR
@@ -332,27 +356,26 @@ The repository includes Dockerfiles, Docker Compose dependencies, Kubernetes nam
 
 ```text
 PaperTrail/
-├── apps/
-│   ├── citizen-web/
+├── frontend/
+│   ├── papertrail-web/
+│   ├── papertrail-mobile/
 │   ├── office-console/
-│   ├── verifier-web/
-│   └── mobile/
-├── services/
-│   ├── api-gateway/
-│   ├── identity-consent/
-│   ├── citizen-portal/
-│   ├── workflow/
-│   ├── exchange/
-│   ├── document-trust/
-│   ├── appointments-payments/
-│   ├── notification/
-│   └── audit-analytics/
-├── adapters/
-│   ├── reference-adapter/
-│   └── simulated-offices/
-├── packages/
+│   └── verifier-web/
+├── backend/
+│   ├── services/
+│   │   ├── api-gateway/
+│   │   ├── identity-consent/
+│   │   ├── citizen-portal/
+│   │   ├── workflow/
+│   │   ├── exchange/
+│   │   ├── document-trust/
+│   │   ├── appointments-payments/
+│   │   ├── notification/
+│   │   └── audit-analytics/
+│   ├── adapters/reference-adapter/
+│   ├── simulators/
+│   ├── contracts/openapi/
 │   ├── shared/
-│   ├── openapi/
 │   └── database-migrations/
 ├── infra/
 │   ├── docker/
@@ -399,6 +422,9 @@ Full rationale: [ADR-001: Technology Stack](docs/decisions/adr-001-technology-st
 ```powershell
 Copy-Item .env.example .env
 npm install
+# Set JWT_SECRET in .env to a random secret of at least 32 characters.
+# To create the first staff administrator, set BOOTSTRAP_ADMIN_EMAIL and
+# BOOTSTRAP_ADMIN_PASSWORD before starting the API for the first time.
 docker compose -f infra/docker/compose.yaml up --build
 ```
 
@@ -407,7 +433,7 @@ docker compose -f infra/docker/compose.yaml up --build
 | Component | Address |
 |---|---|
 | Citizen web app | `http://localhost:3000` |
-| API gateway | `http://localhost:8080` |
+| API | `http://localhost:8080` |
 | RabbitMQ management | `http://localhost:15672` |
 | MinIO console | `http://localhost:9001` |
 | PostgreSQL | `localhost:5432` |
@@ -426,37 +452,30 @@ kubectl kustomize infra/kubernetes/overlays/dev
 
 ## Security and privacy
 
-- TLS 1.2 or later for all traffic.
-- Mutual TLS for office-to-office and sensitive adapter connections.
-- AES-256 encryption at rest.
-- OIDC login and MFA for officers, auditors, and administrators.
-- Least-privilege, office-scoped roles.
-- Consent or legal-basis authorization before cross-office reads.
-- Revocation enforcement for consent within 60 seconds.
-- Signing keys held outside application services in a vault/HSM.
-- Account lockout after five failed OTP attempts for 15 minutes.
-- Request IDs, correlation IDs, audit metadata, and webhook idempotency.
-- Malware scanning for uploaded PDF/JPG/PNG files.
-- No real citizen data or legally relied-upon signatures in this template.
+Implemented in the local prototype: scrypt password hashes, eight-hour signed JWTs, role checks, citizen ownership checks, office-code scoping, document access checks, file-signature checks, and basic audit events.
+
+Not implemented: HTTPS/TLS termination, MFA, account recovery/verification, malware scanning, encryption at rest for local uploads, consent/legal-basis workflow, HSM key management, lockout/rate limiting, and hash-chained audit. The Compose setup is for local development only. **Do not process real citizen data or rely on prototype-generated decisions/documents.**
 
 ## Implementation status
 
 | Area | Status |
 |---|---|
-| React citizen portal foundation | Implemented template |
-| API gateway health and catalog | Implemented placeholder |
-| Six module service boundaries | Documented |
-| Simulated office boundaries | Documented |
-| Docker Compose | Configured |
-| Kubernetes base manifests | Configured |
-| PostgreSQL schemas and migrations | Not implemented |
-| Authentication and authorization | Not implemented |
-| Consent enforcement | Not implemented |
-| Workflow state machine | Not implemented |
-| Document signing | Not implemented |
-| Payments and appointments | Not implemented |
-| Audit hash chain | Not implemented |
-| Office adapters | Not implemented |
+| Citizen registration and login | Implemented (scrypt password hashing, short-lived JWT) |
+| Service catalogue and office/site directory | Implemented, with admin-provisioned offices |
+| Request drafts, document upload, checklist validation | Implemented (local prototype storage) |
+| Agent claim and office forwarding | Implemented |
+| Office review updates and ETA | Implemented |
+| Agent-to-citizen update relay | Implemented; in-app timeline polling |
+| Office-scoped request/document access | Implemented in API routes |
+| Audit events | Implemented as a basic database log; not hash-chained |
+| PostgreSQL migration and local Compose | Implemented/configured |
+| API contract, tests, lint, CI build/test/lint | Added |
+| Email/SMS delivery, AI agent | Not implemented |
+| Official government APIs and confirmed document checklists | Not implemented/verified |
+| OCR, biometric capture, external identity verification | Not implemented |
+| Payment, generated PDF certificates and digital signatures | Not implemented |
+| Production cloud hosting, managed storage, backups, metrics/alerts | Not implemented |
+| Load, end-to-end, user-acceptance and coverage target evidence | Not implemented |
 
 See [requirements traceability](docs/requirements/traceability.md).
 
@@ -466,5 +485,7 @@ See [requirements traceability](docs/requirements/traceability.md).
 - [Technology ADR](docs/decisions/adr-001-technology-stack.md)
 - [Development setup](docs/setup/development.md)
 - [Requirements traceability](docs/requirements/traceability.md)
+- [Starter document checklists](docs/requirements/service-document-checklists.md)
+- [OpenAPI contract](backend/contracts/openapi/openapi.yaml)
 - [Local deployment runbook](docs/runbooks/local-deployment.md)
 - [SRS PDF](docs/PaperTrail%20%E2%80%94%20Software%20Requirements%20Specification.pdf)
